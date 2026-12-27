@@ -54,6 +54,7 @@ const { WAVE_EM_CARDS } = loadTsModule("src/data/waveEmCards.ts");
 const { ATOM_UNITS_CARDS } = loadTsModule("src/data/atomUnitsCards.ts");
 const { EXTRA_CARD_VARIANTS } = loadTsModule("src/data/cardVariants.ts");
 const { getDiagramForCard, DIAGRAM_CARD_IDS } = loadTsModule("src/data/diagrams.ts");
+const { QUESTION_DIAGRAMS } = loadTsModule("src/data/questionDiagrams.ts");
 const allCards = [...MECH_THERMO_CARDS, ...WAVE_EM_CARDS, ...ATOM_UNITS_CARDS];
 
 const errors = [];
@@ -118,6 +119,65 @@ for (const id of DIAGRAM_CARD_IDS || []) {
   if (!seenIds.has(id)) errors.push(`[OrphanDiagram] ${id}`);
 }
 
+const QDIAG_GROUP_FILES = {
+  mechThermo: "src/components/question-diagrams/MechThermoQDiagrams.tsx",
+  waveOpt: "src/components/question-diagrams/WaveOptQDiagrams.tsx",
+  em: "src/components/question-diagrams/EmQDiagrams.tsx",
+  atom: "src/components/question-diagrams/AtomQDiagrams.tsx",
+};
+const qdiagCases = {};
+for (const [group, relPath] of Object.entries(QDIAG_GROUP_FILES)) {
+  const fullPath = path.join(ROOT, relPath);
+  if (!fs.existsSync(fullPath)) {
+    qdiagCases[group] = new Set();
+    errors.push(`[QDiagMissingFile] ${relPath}`);
+    continue;
+  }
+  const src = fs.readFileSync(fullPath, "utf8");
+  if (/<svg\b/i.test(src)) {
+    errors.push(`[QDiagNestedSvg] ${relPath} must not contain <svg>`);
+  }
+  const cases = new Set();
+  for (const m of src.matchAll(/case\s+"([^"]+)"\s*:/g)) {
+    cases.add(m[1]);
+  }
+  qdiagCases[group] = cases;
+}
+
+const qdiagKeys = Object.keys(QUESTION_DIAGRAMS || {});
+const qdiagCoveredBase = new Set();
+for (const key of qdiagKeys) {
+  const spec = QUESTION_DIAGRAMS[key];
+  const parts = key.split(".");
+  if (parts.length === 1) {
+    if (!seenIds.has(parts[0])) {
+      errors.push(`[QDiagOrphanCard] ${key}`);
+    } else {
+      qdiagCoveredBase.add(parts[0]);
+    }
+  } else if (parts.length === 2) {
+    const [cid, vid] = parts;
+    if (!seenIds.has(cid)) {
+      errors.push(`[QDiagOrphanCard] ${key}`);
+    } else {
+      qdiagCoveredBase.add(cid);
+      if (vid !== "v1") {
+        const extras = EXTRA_CARD_VARIANTS[cid];
+        if (!extras || !extras.some((v) => v.variantId === vid)) {
+          errors.push(`[QDiagOrphanVariant] ${key}`);
+        }
+      }
+    }
+  } else {
+    errors.push(`[QDiagBadKey] ${key}`);
+  }
+  if (!spec || !QDIAG_GROUP_FILES[spec.group]) {
+    errors.push(`[QDiagBadGroup] ${key}: ${spec?.group}`);
+  } else if (!qdiagCases[spec.group].has(spec.variant)) {
+    errors.push(`[QDiagMissingCase] ${key} -> ${spec.group}:"${spec.variant}"`);
+  }
+}
+
 const expectedUnits = [
   "mech_basic", "mech_adv", "thermo",
   "wave_basic", "wave_opt",
@@ -137,11 +197,15 @@ if (multiVariantCount !== 30) {
 }
 
 const diagramCount = allCards.filter((c) => Boolean(getDiagramForCard(c.id))).length;
+const qdiagCoveredCount = allCards.filter((c) =>
+  qdiagCoveredBase.has(c.id)
+).length;
 
 console.log(`Total base cards: ${allCards.length}`);
 console.log(`3-pattern cards:  ${multiVariantCount} (+${multiVariantCount * 2} extra)`);
 console.log(`Total patterns:   ${totalPatterns}`);
 console.log(`Diagram cards:    ${diagramCount}`);
+console.log(`Q-Diagram entries:${qdiagKeys.length} (covers ${qdiagCoveredCount}/${allCards.length} base cards)`);
 console.log(`By unit:          ${JSON.stringify(byUnit)}`);
 console.log(`KaTeX checks:     ${texCount} expressions parsed`);
 

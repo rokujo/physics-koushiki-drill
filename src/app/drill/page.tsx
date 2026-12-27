@@ -13,9 +13,11 @@ import {
 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { PhysicsDiagram } from "@/components/PhysicsDiagram";
+import { PhysicsQuestionDiagram } from "@/components/PhysicsQuestionDiagram";
 import { MathText } from "@/components/MathText";
 import { ALL_CARDS, pickNextCardVariant } from "@/data";
 import { getDiagramForCard } from "@/data/diagrams";
+import { getQuestionDiagram } from "@/data/questionDiagrams";
 import {
   UNIT_MAP,
   type CardVariant,
@@ -325,6 +327,10 @@ function DrillContent() {
 
   if (!currentCard || !activeVariant) return null;
   const diagram = getDiagramForCard(currentCard.id);
+  const questionDiagram = getQuestionDiagram(
+    currentCard.id,
+    activeVariant.variant.variantId
+  );
   const gridClass = currentCard.denseChoices
     ? "grid grid-cols-1 gap-2"
     : "grid grid-cols-2 gap-2.5";
@@ -380,10 +386,16 @@ function DrillContent() {
           <div className="math-question text-[16.5px] leading-relaxed text-ink py-1 max-w-full">
             <MathText text={activeVariant.variant.question} />
           </div>
-          {diagram?.placement === "question" && (
-            <div className="w-full pt-2">
-              <PhysicsDiagram spec={diagram} />
+          {questionDiagram ? (
+            <div className="w-full pt-1">
+              <PhysicsQuestionDiagram spec={questionDiagram} />
             </div>
+          ) : (
+            diagram?.placement === "question" && (
+              <div className="w-full pt-2">
+                <PhysicsDiagram spec={diagram} />
+              </div>
+            )
           )}
         </section>
 
