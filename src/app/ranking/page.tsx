@@ -20,7 +20,7 @@ function formatShortDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const jst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
-  return `${jst.getUTCMonth() + 1}/${jst.getUTCDate()}`;
+  return `${jst.getUTCFullYear()}/${jst.getUTCMonth() + 1}/${jst.getUTCDate()}`;
 }
 
 function rankBadgeClass(rank: number): string {
@@ -179,7 +179,7 @@ function RankingContent() {
             </div>
           ) : (
             <div className="divide-y divide-line">
-              <div className="grid grid-cols-[44px_1fr_76px_46px] items-center px-3 py-2 bg-paper text-[10.5px] font-bold text-ink-muted">
+              <div className="grid grid-cols-[38px_1fr_64px_68px] items-center px-3 py-2 bg-paper text-[10.5px] font-bold text-ink-muted">
                 <span className="text-center">順位</span>
                 <span>ニックネーム</span>
                 <span className="text-right">合計</span>
@@ -191,7 +191,7 @@ function RankingContent() {
                 return (
                   <div
                     key={entry.id}
-                    className={`grid grid-cols-[44px_1fr_76px_46px] items-center px-3 py-2.5 text-[13px] ${
+                    className={`grid grid-cols-[38px_1fr_64px_68px] items-center px-3 py-2.5 text-[13px] ${
                       isMine ? "bg-accent-soft/70" : ""
                     }`}
                   >
@@ -223,7 +223,7 @@ function RankingContent() {
                         秒
                       </span>
                     </div>
-                    <div className="text-right text-[11px] text-ink-muted tabular-nums">
+                    <div className="text-right text-[10.5px] text-ink-muted tabular-nums whitespace-nowrap">
                       {formatShortDate(entry.createdAt)}
                     </div>
                   </div>
