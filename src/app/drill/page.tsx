@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Home,
   RotateCcw,
+  Trophy,
   XCircle,
   Zap,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import { MathText } from "@/components/MathText";
 import { ALL_CARDS, pickNextCardVariant } from "@/data";
 import { getDiagramForCard } from "@/data/diagrams";
 import { getQuestionDiagram } from "@/data/questionDiagrams";
+import type { SubmitScoreResponse } from "@/lib/ranking";
 import {
   UNIT_MAP,
   type CardVariant,
@@ -26,10 +28,14 @@ import {
   type UnitId,
 } from "@/types/formula";
 import {
+  addMyRankingId,
   loadAutoNext,
+  loadNickname,
   loadProgress,
   recordCardResult,
   saveAutoNext,
+  saveNickname,
+  updateBestTime,
 } from "@/lib/storage";
 
 interface ShuffledOption {
@@ -82,6 +88,13 @@ function DrillContent() {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [records, setRecords] = useState<SessionRecord[]>([]);
   const [finished, setFinished] = useState(false);
+  const [isRetrySession, setIsRetrySession] = useState(false);
+  const [nickname, setNickname] = useState("");
+  const [submitState, setSubmitState] = useState<"idle" | "submitting" | "done">("idle");
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitResult, setSubmitResult] = useState<SubmitScoreResponse | null>(null);
+  const [isNewBest, setIsNewBest] = useState(false);
+  const bestCheckedRef = useRef(false);
   const progressRef = useRef<ProgressMap>({});
 
   const questionStartRef = useRef<number>(Date.now());
@@ -139,6 +152,12 @@ function DrillContent() {
       setCards(list);
       setRecords([]);
       setFinished(false);
+      setIsRetrySession(Boolean(customCards));
+      setSubmitState("idle");
+      setSubmitError(null);
+      setSubmitResult(null);
+      setIsNewBest(false);
+      bestCheckedRef.current = false;
       if (list.length > 0) {
         loadAt(list, 0);
       } else {
@@ -153,9 +172,64 @@ function DrillContent() {
 
   useEffect(() => {
     setAutoNext(loadAutoNext());
+    setNickname(loadNickname());
     startSession();
     return () => clearTimer();
   }, [startSession, clearTimer]);
+
+  const finishTotalMs = records.reduce((s, r) => s + r.elapsedMs, 0);
+  const finishCorrectCount = records.filter((r) => r.isCorrect).length;
+  const isRankingEligible =
+    finished &&
+    modeParam === "set10" &&
+    unitParam === "all" &&
+    !isRetrySession &&
+    records.length === 10 &&
+    finishCorrectCount === 10 &&
+    finishTotalMs >= 3000;
+
+  useEffect(() => {
+    if (isRankingEligible && !bestCheckedRef.current) {
+      bestCheckedRef.current = true;
+      setIsNewBest(updateBestTime(finishTotalMs));
+    }
+  }, [isRankingEligible, finishTotalMs]);
+
+  const handleSubmitRanking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isRankingEligible || submitState !== "idle") return;
+    const trimmed = nickname.trim();
+    if (trimmed.length < 1 || trimmed.length > 10) {
+      setSubmitError("ニックネームは1〜10文字で入力してください。");
+      return;
+    }
+    setSubmitState("submitting");
+    setSubmitError(null);
+    saveNickname(trimmed);
+    try {
+      const res = await fetch("/api/ranking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmed,
+          totalMs: finishTotalMs,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error ?? "登録に失敗しました。");
+      }
+      const typed = data as SubmitScoreResponse;
+      addMyRankingId(typed.entry.id);
+      setSubmitResult(typed);
+      setSubmitState("done");
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "登録に失敗しました。"
+      );
+      setSubmitState("idle");
+    }
+  };
 
   const currentCard = cards[index] ?? null;
   const isAnswered = selectedIdx !== null;
@@ -239,10 +313,13 @@ function DrillContent() {
   }
 
   if (finished) {
-    const correctCount = records.filter((r) => r.isCorrect).length;
-    const totalMs = records.reduce((s, r) => s + r.elapsedMs, 0);
+    const correctCount = finishCorrectCount;
+    const totalMs = finishTotalMs;
+    const totalSec = (totalMs / 1000).toFixed(1);
     const avgSec = (totalMs / records.length / 1000).toFixed(1);
     const rate = Math.round((correctCount / records.length) * 100);
+    const isRankingSet =
+      modeParam === "set10" && unitParam === "all" && !isRetrySession;
 
     return (
       <>
@@ -258,10 +335,90 @@ function DrillContent() {
               </span>
             </p>
             <p className="text-xs text-ink-muted tabular-nums">
-              正答率 {rate}% ／ 平均{" "}
-              <strong className="text-accent font-bold">{avgSec}秒</strong>/問
+              合計{" "}
+              <strong className="text-accent font-bold">{totalSec}秒</strong> ／
+              平均 {avgSec}秒/問 ／ 正答率 {rate}%
             </p>
+            {isNewBest && (
+              <p className="inline-block text-[11px] font-bold text-ok-text bg-ok-bg border border-ok-border rounded px-2 py-0.5">
+                自己ベスト更新！
+              </p>
+            )}
           </section>
+
+          {isRankingEligible && (
+            <section className="bg-surface border border-accent/30 rounded-lg p-4 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-accent">
+                <Trophy className="w-4 h-4 shrink-0" />
+                <h2 className="text-xs font-bold tracking-wider">
+                  10問ノーミス達成 — ランキング登録
+                </h2>
+              </div>
+
+              {submitState === "done" && submitResult ? (
+                <div className="space-y-2.5">
+                  <div className="rounded-md bg-ok-bg border border-ok-border px-3 py-2.5 text-center space-y-1">
+                    <p className="text-[11px] text-ok-text font-medium">
+                      「{submitResult.entry.name}」で登録しました（{totalSec}秒）
+                    </p>
+                    <p className="text-sm font-bold text-ink tabular-nums">
+                      {submitResult.weekRank !== null
+                        ? `今週 第${submitResult.weekRank}位`
+                        : "今週 200位圏外"}
+                      <span className="mx-2 text-line-strong">/</span>
+                      {submitResult.allRank !== null
+                        ? `歴代 第${submitResult.allRank}位`
+                        : "歴代 200位圏外"}
+                    </p>
+                  </div>
+                  <Link
+                    href={`/ranking?highlight=${submitResult.entry.id}`}
+                    className="w-full rounded-md bg-accent hover:bg-accent-hover text-white font-bold text-xs py-2.5 flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <span>ランキングを見る</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmitRanking} className="space-y-2">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={nickname}
+                      onChange={(e) => setNickname(e.target.value)}
+                      maxLength={10}
+                      placeholder="ニックネーム（1〜10文字）"
+                      aria-label="ニックネーム"
+                      className="flex-1 min-w-0 rounded-md border border-line-strong bg-paper px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent"
+                    />
+                    <button
+                      type="submit"
+                      disabled={submitState === "submitting"}
+                      className="shrink-0 rounded-md bg-accent hover:bg-accent-hover disabled:opacity-60 text-white font-bold text-xs px-4 py-2 transition-colors"
+                    >
+                      {submitState === "submitting" ? "登録中…" : "登録"}
+                    </button>
+                  </div>
+                  {submitError && (
+                    <p className="text-[11px] text-ng-text">{submitError}</p>
+                  )}
+                </form>
+              )}
+            </section>
+          )}
+
+          {isRankingSet && !isRankingEligible && (
+            <p className="text-[11px] text-ink-muted text-center">
+              全範囲10問ノーミスで
+              <Link
+                href="/ranking"
+                className="text-accent underline mx-0.5"
+              >
+                タイムランキング
+              </Link>
+              に登録できます。
+            </p>
+          )}
 
           {wrongCards.length > 0 && (
             <section className="space-y-2">

@@ -8,6 +8,7 @@ import {
   BookOpen,
   ChevronRight,
   RotateCcw,
+  Trophy,
   Zap,
 } from "lucide-react";
 import { Header } from "@/components/Header";
@@ -16,6 +17,7 @@ import { UNIT_LIST, type ProgressMap, type UnitId } from "@/types/formula";
 import {
   computeSummary,
   loadAutoNext,
+  loadBestTime,
   loadProgress,
   resetAllProgress,
   saveAutoNext,
@@ -39,10 +41,12 @@ export default function HomePage() {
   const [mode, setMode] = useState<Mode>("set10");
   const [unit, setUnit] = useState<UnitFilter>("all");
   const [confirmReset, setConfirmReset] = useState(false);
+  const [bestMs, setBestMs] = useState<number | null>(null);
 
   useEffect(() => {
     setAutoNext(loadAutoNext());
     setProgress(loadProgress());
+    setBestMs(loadBestTime());
     setHydrated(true);
   }, []);
 
@@ -267,6 +271,29 @@ export default function HomePage() {
             )}
           </div>
         </section>
+
+        {/* 10問タイムランキング */}
+        <Link
+          href="/ranking"
+          className="flex items-center justify-between bg-surface border border-line hover:border-line-strong rounded-lg p-3.5 transition-colors group"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded border border-line bg-paper flex items-center justify-center text-accent shrink-0">
+              <Trophy className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-ink leading-snug">
+                10問タイムランキング
+              </p>
+              <p className="text-[11px] text-ink-muted truncate tabular-nums">
+                {hydrated && bestMs !== null
+                  ? `今週・歴代TOP20 ／ 自己ベスト ${(bestMs / 1000).toFixed(1)}秒`
+                  : "今週・歴代TOP20（全範囲ノーミス限定）"}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-ink-muted group-hover:text-accent shrink-0" />
+        </Link>
 
         {/* 公式一覧・暗記シート */}
         <Link
